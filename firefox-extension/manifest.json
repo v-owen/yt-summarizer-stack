@@ -1,0 +1,23 @@
+{
+  "manifest_version": 2,
+  "name": "YT Summarizer → n8n",
+  "version": "1.0",
+  "description": "Send the current YouTube video to your n8n summarizer workflow.",
+  "icons": {
+    "48": "icons/icon48.png",
+    "96": "icons/icon96.png"
+  },
+  "permissions": [
+    "activeTab",
+    "storage",
+    "*://www.youtube.com/*",
+    "<all_urls>"
+  ],
+  "browser_action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "48": "icons/icon48.png"
+    }
+  },
+  "content_security_policy": "script-src 'self'; object-src 'self'"
+}
