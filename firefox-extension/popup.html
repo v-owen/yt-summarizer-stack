@@ -3,25 +3,164 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>YT Summarizer → n8n</title>
+  <title>YT Summarizer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      width: 340px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 14px;
+      background: #0f0f0f;
+      color: #e8e8e8;
+    }
+
+    header {
+      background: #ff0000;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    header svg { flex-shrink: 0; }
+    header h1 { font-size: 15px; font-weight: 700; color: #fff; }
+
+    .body { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+
+    .video-info {
+      background: #1a1a1a;
+      border: 1px solid #333;
+      border-radius: 6px;
+      padding: 10px 12px;
+    }
+    .video-info .label { font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
+    .video-info .title { font-size: 13px; font-weight: 600; line-height: 1.4; word-break: break-word; }
+    .video-info .meta  { font-size: 12px; color: #aaa; margin-top: 4px; }
+    .no-video { color: #ff6b6b; font-size: 13px; text-align: center; padding: 8px 0; }
+
+    .row { display: flex; gap: 8px; align-items: center; }
+    label { font-size: 12px; color: #aaa; white-space: nowrap; }
+
+    select {
+      flex: 1;
+      background: #1a1a1a;
+      border: 1px solid #444;
+      border-radius: 5px;
+      color: #e8e8e8;
+      padding: 6px 8px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    select:focus { outline: none; border-color: #ff0000; }
+
+    .n8n-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .n8n-row label { font-size: 12px; color: #aaa; }
+    .n8n-row input {
+      background: #1a1a1a;
+      border: 1px solid #444;
+      border-radius: 5px;
+      color: #e8e8e8;
+      padding: 6px 8px;
+      font-size: 12px;
+      width: 100%;
+    }
+    .n8n-row input:focus { outline: none; border-color: #ff0000; }
+
+    button#summarize {
+      width: 100%;
+      padding: 10px;
+      background: #ff0000;
+      border: none;
+      border-radius: 6px;
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background .15s;
+    }
+    button#summarize:hover:not(:disabled) { background: #cc0000; }
+    button#summarize:disabled { background: #555; cursor: not-allowed; }
+
+    #status {
+      font-size: 12px;
+      min-height: 18px;
+      text-align: center;
+      word-break: break-word;
+    }
+    #status.ok   { color: #4caf50; }
+    #status.err  { color: #ff6b6b; }
+    #status.info { color: #aaa; }
+
+    #result {
+      background: #1a1a1a;
+      border: 1px solid #333;
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-size: 12px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      max-height: 260px;
+      overflow-y: auto;
+      display: none;
+    }
+    #result::-webkit-scrollbar { width: 5px; }
+    #result::-webkit-scrollbar-thumb { background: #444; border-radius: 3px; }
+  </style>
 </head>
 <body>
-  <label>n8n Webhook URL</label>
-  <input type="text" id="webhook-url" placeholder="http://<tailscale-ip>:5678/webhook/yt-summarize" />
-  <select id="style">
-    <option value="bullet">Bullet points</option>
-    <option value="tl-dr">TL;DR (3 sentences)</option>
-    <option value="key-takeaways">Key takeaways</option>
-    <option value="paragraph">Paragraph</option>
-    <option value="one-liner">One-liner</option>
-    <option value="highlights">Transcript highlights</option>
-    <option value="timestamped">Timestamped bullets</option>
-    <option value="actionable">Actionable checklist</option>
-    <option value="concise-5">Concise — 5 points</option>
-  </select>
-  <button id="summarize">Summarize</button>
-  <div id="status"></div>
-  <pre id="result" style="display:none"></pre>
+  <header>
+    <!-- YouTube play icon -->
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="white">
+      <path d="M19.615 3.184c-3.604-.246-11.631-.245-15.23 0-3.897.266-4.356 2.62-4.385 8.816.029 6.185.484 8.549 4.385 8.816 3.6.245 11.626.246 15.23 0 3.897-.266 4.356-2.62 4.385-8.816-.029-6.185-.484-8.549-4.385-8.816zm-10.615 12.816v-8l8 3.993-8 4.007z"/>
+    </svg>
+    <h1>YT Summarizer → n8n</h1>
+  </header>
+
+  <div class="body">
+    <!-- Video info -->
+    <div id="video-box" class="video-info" style="display:none">
+      <div class="label">Current video</div>
+      <div class="title" id="vid-title">—</div>
+      <div class="meta" id="vid-meta"></div>
+    </div>
+    <div id="no-video" class="no-video" style="display:none">
+      ⚠ Open a YouTube video first
+    </div>
+
+    <!-- n8n webhook URL -->
+    <div class="n8n-row">
+      <label>n8n Webhook URL</label>
+      <input type="text" id="webhook-url" placeholder="http://<tailscale-ip>:5678/webhook/yt-summarize" />
+    </div>
+
+    <!-- Style -->
+    <div class="row">
+      <label>Summary style</label>
+      <select id="style">
+        <option value="bullet">Bullet points</option>
+        <option value="tl-dr">TL;DR (3 sentences)</option>
+        <option value="one-sentence">One-sentence summary</option>
+        <option value="detailed">Detailed (5-7 sentences)</option>
+        <option value="key-takeaways">Key takeaways</option>
+        <option value="paragraph">Paragraph</option>
+        <option value="actionable">Actionable steps</option>
+        <option value="qa">Q&A style (questions & answers)</option>
+        <option value="technical">Technical summary</option>
+        <option value="non-technical">Non-technical summary</option>
+        <option value="highlights">Quotes & highlights</option>
+        <option value="timestamped">Timestamped summary</option>
+      </select>
+    </div>
+
+    <button id="summarize" disabled>Summarize</button>
+    <div id="status" class="info"></div>
+    <pre id="result"></pre>
+  </div>
+
   <script src="popup.js"></script>
 </body>
 </html>
