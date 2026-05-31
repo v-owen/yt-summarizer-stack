@@ -1,0 +1,46 @@
+name: Sign Firefox XPI
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  sign:
+    name: Build and sign Firefox extension
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate manifest JSON
+        run: node -e "JSON.parse(require('fs').readFileSync('yt-summarizer-stack/manifest.json', 'utf8'))"
+
+      - name: Lint extension
+        run: npx --yes web-ext lint --source-dir yt-summarizer-stack
+
+      - name: Sign extension for self-distribution
+        run: |
+          npx --yes web-ext sign \
+            --source-dir yt-summarizer-stack \
+            --artifacts-dir web-ext-artifacts \
+            --channel unlisted \
+            --api-key "$AMO_JWT_ISSUER" \
+            --api-secret "$AMO_JWT_SECRET"
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+
+      - name: Upload signed XPI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-firefox-xpi
+          path: web-ext-artifacts/*.xpi
+          if-no-files-found: error
