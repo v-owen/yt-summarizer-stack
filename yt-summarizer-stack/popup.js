@@ -11,11 +11,80 @@ const summarizeBtn= document.getElementById("summarize");
 const statusEl    = document.getElementById("status");
 const resultEl    = document.getElementById("result");
 let isSending = false;
+let activeVideo = null;
 
 function setStatus(msg, type = "info") { statusEl.textContent = msg; statusEl.className = type; }
 
 function updateSummarizeButtonState() {
-  summarizeBtn.disabled = isSending || !webhookInput.value.trim();
+  summarizeBtn.disabled = isSending || !webhookInput.value.trim() || !activeVideo;
+}
+
+function extractYouTubeVideoId(urlString) {
+  try {
+    const url = new URL(urlString);
+
+    if (url.hostname === "youtu.be") {
+      return url.pathname.split("/").filter(Boolean)[0] || "";
+    }
+
+    if (url.pathname === "/watch") {
+      return url.searchParams.get("v") || "";
+    }
+
+    const shortsMatch = url.pathname.match(/^\/shorts\/([^/?#]+)/);
+    if (shortsMatch) {
+      return shortsMatch[1] || "";
+    }
+
+    const embedMatch = url.pathname.match(/^\/embed\/([^/?#]+)/);
+    if (embedMatch) {
+      return embedMatch[1] || "";
+    }
+
+    return url.searchParams.get("v") || "";
+  } catch (_) {
+    return "";
+  }
+}
+
+function formatVideoMeta(tabUrl) {
+  try {
+    const url = new URL(tabUrl);
+    if (url.hostname === "youtu.be") {
+      return `youtu.be/${url.pathname.split("/").filter(Boolean)[0] || ""}`;
+    }
+    if (url.pathname === "/watch") {
+      return `watch?v=${url.searchParams.get("v") || ""}`;
+    }
+    if (url.pathname.startsWith("/shorts/")) {
+      return `shorts/${url.pathname.split("/").filter(Boolean)[1] || ""}`;
+    }
+    return url.href;
+  } catch (_) {
+    return tabUrl;
+  }
+}
+
+async function loadActiveVideo() {
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  const url = tab?.url || "";
+  const videoId = extractYouTubeVideoId(url);
+
+  if (!videoId) {
+    activeVideo = null;
+    videoBox.style.display = "none";
+    noVideo.style.display = "block";
+    noVideo.textContent = url ? "⚠ Open a YouTube video first" : "⚠ No active tab URL available";
+    updateSummarizeButtonState();
+    return;
+  }
+
+  activeVideo = { url, videoId, title: tab?.title || "YouTube video" };
+  vidTitle.textContent = activeVideo.title;
+  vidMeta.textContent = `${formatVideoMeta(url)} • videoId=${videoId}`;
+  videoBox.style.display = "block";
+  noVideo.style.display = "none";
+  updateSummarizeButtonState();
 }
 
 async function init() {
@@ -35,17 +104,28 @@ async function init() {
 
   updateSummarizeButtonState();
   setStatus("Ready");
+  await loadActiveVideo();
 }
 
 summarizeBtn.addEventListener('click', async () => {
   const webhookUrl = webhookInput.value.trim();
   if (!webhookUrl) { setStatus('Please enter your n8n webhook URL.', 'err'); return; }
+  if (!activeVideo) { setStatus('Open a YouTube video first.', 'err'); return; }
   isSending = true;
   updateSummarizeButtonState();
   setStatus('Sending...', 'info'); resultEl.style.display='none';
   try {
     await browser.storage.local.set({ [STORAGE_KEY_WEBHOOK]: webhookUrl, [STORAGE_KEY_STYLE]: styleSelect.value });
-    const res = await fetch(webhookUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ style: styleSelect.value }) });
+    const res = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        style: styleSelect.value,
+        videoId: activeVideo.videoId,
+        videoUrl: activeVideo.url,
+        videoTitle: activeVideo.title,
+      }),
+    });
     const text = await res.text();
     let data = null;
     if (text.trim()) { try { data = JSON.parse(text); } catch (_) { data = { summary: text }; } }

@@ -9,6 +9,7 @@
   },
   "permissions": [
     "activeTab",
+    "tabs",
     "storage",
     "*://www.youtube.com/*",
     "<all_urls>"
