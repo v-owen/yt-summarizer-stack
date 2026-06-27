@@ -1,6 +1,20 @@
 /* popup.js — updated for non-JSON handling */
 const STORAGE_KEY_WEBHOOK = "n8n_webhook_url";
 const STORAGE_KEY_STYLE   = "summary_style";
+const SUMMARY_STYLE_INSTRUCTIONS = {
+  "bullet": "Summarize as clear bullet points.",
+  "tl-dr": "Summarize as a TL;DR in exactly 3 concise sentences.",
+  "one-sentence": "Summarize in exactly one sentence.",
+  "detailed": "Write a detailed summary in 5-7 sentences.",
+  "key-takeaways": "List the key takeaways.",
+  "paragraph": "Write the summary as a single paragraph.",
+  "actionable": "Summarize as actionable steps.",
+  "qa": "Write the summary in Q&A style with questions and answers.",
+  "technical": "Write a technical summary using accurate domain terminology.",
+  "non-technical": "Write a non-technical summary for a general audience.",
+  "highlights": "Summarize as notable quotes and highlights.",
+  "timestamped": "Write a timestamped summary when timestamps are available.",
+};
 const videoBox    = document.getElementById("video-box");
 const noVideo     = document.getElementById("no-video");
 const vidTitle    = document.getElementById("vid-title");
@@ -14,6 +28,18 @@ let isSending = false;
 let activeVideo = null;
 
 function setStatus(msg, type = "info") { statusEl.textContent = msg; statusEl.className = type; }
+
+function getSelectedStyle() {
+  const selectedOption = styleSelect.options[styleSelect.selectedIndex] || styleSelect.options[0];
+  const key = selectedOption?.value || "bullet";
+  const label = selectedOption?.textContent.trim() || "Bullet points";
+
+  return {
+    key,
+    label,
+    instruction: SUMMARY_STYLE_INSTRUCTIONS[key] || `Use this summary style: ${label}.`,
+  };
+}
 
 function updateSummarizeButtonState() {
   summarizeBtn.disabled = isSending || !webhookInput.value.trim() || !activeVideo;
@@ -94,6 +120,9 @@ async function init() {
   }
   if (stored[STORAGE_KEY_STYLE]) {
     styleSelect.value = stored[STORAGE_KEY_STYLE];
+    if (!styleSelect.value) {
+      styleSelect.selectedIndex = 0;
+    }
   }
 
   webhookInput.addEventListener("input", updateSummarizeButtonState);
@@ -115,12 +144,15 @@ summarizeBtn.addEventListener('click', async () => {
   updateSummarizeButtonState();
   setStatus('Sending...', 'info'); resultEl.style.display='none';
   try {
-    await browser.storage.local.set({ [STORAGE_KEY_WEBHOOK]: webhookUrl, [STORAGE_KEY_STYLE]: styleSelect.value });
+    const selectedStyle = getSelectedStyle();
+    await browser.storage.local.set({ [STORAGE_KEY_WEBHOOK]: webhookUrl, [STORAGE_KEY_STYLE]: selectedStyle.key });
     const res = await fetch(webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        style: styleSelect.value,
+        style: selectedStyle.label,
+        styleKey: selectedStyle.key,
+        styleInstruction: selectedStyle.instruction,
         videoId: activeVideo.videoId,
         videoUrl: activeVideo.url,
         videoTitle: activeVideo.title,
