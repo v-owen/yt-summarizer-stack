@@ -6,6 +6,9 @@ on:
     tags:
       - "v*"
 
+permissions:
+  contents: write
+
 jobs:
   sign:
     name: Build and sign Firefox extension
@@ -22,6 +25,13 @@ jobs:
 
       - name: Validate manifest JSON
         run: node -e "JSON.parse(require('fs').readFileSync('yt-summarizer-stack/manifest.json', 'utf8'))"
+
+      - name: Validate JavaScript syntax
+        shell: bash
+        run: |
+          for file in yt-summarizer-stack/*.js; do
+            node --check "$file"
+          done
 
       - name: Lint extension
         run: npx --yes web-ext lint --source-dir yt-summarizer-stack
@@ -44,3 +54,10 @@ jobs:
           name: signed-firefox-xpi
           path: web-ext-artifacts/*.xpi
           if-no-files-found: error
+
+      - name: Publish GitHub Release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          files: web-ext-artifacts/*.xpi
+          generate_release_notes: true
+          fail_on_unmatched_files: true
